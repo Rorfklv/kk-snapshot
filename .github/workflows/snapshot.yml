@@ -46,6 +46,9 @@ jobs:
           GITEE_REPO: ${{ secrets.GITEE_REPO }}
         run: |
           set -e
+          GITEE_USER=$(printf '%s' "$GITEE_USER" | tr -d '\r\n ')
+          GITEE_TOKEN=$(printf '%s' "$GITEE_TOKEN" | tr -d '\r\n ')
+          GITEE_REPO=$(printf '%s' "$GITEE_REPO" | tr -d '\r\n ')
           rm -rf /tmp/gitee-snapshot
           git clone "https://${GITEE_USER}:${GITEE_TOKEN}@gitee.com/${GITEE_REPO}.git" /tmp/gitee-snapshot
           cp "$GITHUB_WORKSPACE/snapshot.json" /tmp/gitee-snapshot/snapshot.json
