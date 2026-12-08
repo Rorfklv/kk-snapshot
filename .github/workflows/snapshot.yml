@@ -8,13 +8,13 @@
 #   GITEE_REPO         Gitee 公开仓库，格式 owner/repo（如 zhangsan/kk-snapshot）
 #
 # Gitee 仓库建议先初始化一个 README（保证有初始提交），且必须是 Public——
-# 公开仓库的 raw 文件才能免登录访问（<10MB）。
+# 公开仓库的 raw 文件才能免登录访问（<10MB）。快照已 gzip 压缩，约 4MB。
 name: export snapshot
 
 on:
   schedule:
-    # 每小时整点导出一次（UTC；北京时间 = UTC+8）
-    - cron: '0 * * * *'
+    # 每周一北京时间 09:30 导出一次（UTC 01:30）
+    - cron: '30 1 * * 1'
   workflow_dispatch:
 
 permissions:
@@ -36,10 +36,10 @@ jobs:
       - name: Export snapshot.json from Neon (read-only)
         env:
           NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
-          SNAPSHOT_OUT: snapshot.json
+          SNAPSHOT_OUT: snapshot.json.gz
         run: python3 export_snapshot.py
 
-      - name: Publish snapshot.json to Gitee raw repo
+      - name: Publish snapshot.json.gz to Gitee raw repo
         env:
           GITEE_USER: ${{ secrets.GITEE_USER }}
           GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
@@ -48,16 +48,19 @@ jobs:
           set -e
           GITEE_USER=$(printf '%s' "$GITEE_USER" | tr -d '\r\n ')
           GITEE_TOKEN=$(printf '%s' "$GITEE_TOKEN" | tr -d '\r\n ')
-          GITEE_REPO=$(printf '%s' "$GITEE_REPO" | tr -d '\r\n ')
+          # 兼容填成完整克隆地址 / 带 .git 后缀 / 带结尾斜杠的情况
+          GITEE_REPO=$(printf '%s' "$GITEE_REPO" | tr -d '\r\n ' | sed -e 's#^https\?://gitee\.com/##' -e 's#\.git$##' -e 's#/$##')
+          echo "GITEE_REPO(规范化)=${GITEE_REPO}"
+          echo "目标仓库=https://gitee.com/${GITEE_REPO}"
           rm -rf /tmp/gitee-snapshot
           git clone "https://${GITEE_USER}:${GITEE_TOKEN}@gitee.com/${GITEE_REPO}.git" /tmp/gitee-snapshot
-          cp "$GITHUB_WORKSPACE/snapshot.json" /tmp/gitee-snapshot/snapshot.json
+          cp "$GITHUB_WORKSPACE/snapshot.json.gz" /tmp/gitee-snapshot/snapshot.json.gz
           cd /tmp/gitee-snapshot
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add snapshot.json
+          git add snapshot.json.gz
           if git diff --cached --quiet; then
-            echo "snapshot.json 未变化，跳过提交"
+            echo "snapshot.json.gz 未变化，跳过提交"
           else
             git commit -m "chore: refresh snapshot $(date -u +%FT%TZ)"
             git push origin HEAD
