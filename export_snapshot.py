@@ -50,6 +50,9 @@ QUERIES = {
         WHERE is_del = false
         ORDER BY id DESC
     """,
+    "cities": """
+        SELECT id, name FROM city ORDER BY id
+    """,
     "outfits": """
         SELECT o.id, o.name, o.description, o.outfit_cover AS "outfitCover",
                o.classification, o.has_pic AS "hasPic", o.has_video AS "hasVideo",
