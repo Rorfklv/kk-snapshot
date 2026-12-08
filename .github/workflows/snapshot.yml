@@ -1,0 +1,61 @@
+# 放到「导出仓库」的 .github/workflows/snapshot.yml
+# 该仓库根目录还要有 export_snapshot.py（从 app-k-readonly/snapshot/ 复制过去）
+#
+# 需要配 4 个 Actions secret：
+#   NEON_DATABASE_URL  Neon 连接串（postgresql://...?sslmode=require）
+#   GITEE_USER         Gitee 用户名
+#   GITEE_TOKEN        Gitee 私人令牌（勾选 projects 权限）
+#   GITEE_REPO         Gitee 公开仓库，格式 owner/repo（如 zhangsan/kk-snapshot）
+#
+# Gitee 仓库建议先初始化一个 README（保证有初始提交），且必须是 Public——
+# 公开仓库的 raw 文件才能免登录访问（<10MB）。
+name: export snapshot
+
+on:
+  schedule:
+    # 每小时整点导出一次（UTC；北京时间 = UTC+8）
+    - cron: '0 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependency
+        run: pip3 install "psycopg[binary]>=3.1"
+
+      - name: Export snapshot.json from Neon (read-only)
+        env:
+          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+          SNAPSHOT_OUT: snapshot.json
+        run: python3 export_snapshot.py
+
+      - name: Publish snapshot.json to Gitee raw repo
+        env:
+          GITEE_USER: ${{ secrets.GITEE_USER }}
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+          GITEE_REPO: ${{ secrets.GITEE_REPO }}
+        run: |
+          set -e
+          rm -rf /tmp/gitee-snapshot
+          git clone "https://${GITEE_USER}:${GITEE_TOKEN}@gitee.com/${GITEE_REPO}.git" /tmp/gitee-snapshot
+          cp "$GITHUB_WORKSPACE/snapshot.json" /tmp/gitee-snapshot/snapshot.json
+          cd /tmp/gitee-snapshot
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add snapshot.json
+          if git diff --cached --quiet; then
+            echo "snapshot.json 未变化，跳过提交"
+          else
+            git commit -m "chore: refresh snapshot $(date -u +%FT%TZ)"
+            git push origin HEAD
+          fi
