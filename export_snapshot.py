@@ -6,10 +6,11 @@
     python3 export_snapshot.py
 
 依赖：pip3 install "psycopg[binary]>=3.1"
-输出：当前目录下的 snapshot.json
+输出：当前目录下的 snapshot.json.gz（gzip 压缩，默认 compresslevel=9）
 
 只读：脚本里只有 SELECT，不执行任何 INSERT/UPDATE/DELETE/DDL。
 """
+import gzip
 import json
 import os
 import sys
@@ -93,11 +94,14 @@ def main():
                 print(f"{key}: {len(rows)} 条", file=sys.stderr)
 
     result["generatedAt"] = datetime.now(timezone(timedelta(hours=8))).isoformat()
-    out = os.environ.get("SNAPSHOT_OUT", "snapshot.json")
-    with open(out, "w", encoding="utf-8") as f:
-        json.dump(result, f, ensure_ascii=False, separators=(",", ":"))
+    # 输出 gzip 压缩文件：Gitee raw 对 >10MB 的公开文件要求登录，
+    # 41MB 的 JSON 压缩后约 4MB，可免登录直链访问。
+    out = os.environ.get("SNAPSHOT_OUT", "snapshot.json.gz")
+    raw = json.dumps(result, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    with gzip.open(out, "wb", compresslevel=9) as f:
+        f.write(raw)
     size = os.path.getsize(out)
-    print(f"已写出 {out} ({size/1024:.1f} KB)", file=sys.stderr)
+    print(f"已写出 {out} ({size/1024:.1f} KB，原始 {len(raw)/1024:.1f} KB)", file=sys.stderr)
 
 if __name__ == "__main__":
     main()
