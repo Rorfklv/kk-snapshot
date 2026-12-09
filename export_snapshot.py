@@ -45,7 +45,8 @@ QUERIES = {
                recording_date::text AS "recordingDate",
                broadcast_date::text AS "broadcastDate",
                parent_id AS "parentId", level, city_id AS "cityId",
-               has_pic AS "hasPic", has_video AS "hasVideo", sort
+               has_pic AS "hasPic", has_video AS "hasVideo", sort,
+               min_date::text AS "minDate", max_date::text AS "maxDate"
         FROM journey
         WHERE is_del = false
         ORDER BY id DESC
